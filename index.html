@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ระบบตรวจข้อสอบ OMR - ว23103</title>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #2563eb;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+      --dark: #0f172a;
+      --bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--dark); padding-bottom: 72px; }
+
+    .header {
+      background: var(--dark); color: #fff; padding: 12px 16px;
+      text-align: center; position: sticky; top: 0; z-index: 50;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    .header h1 { margin: 0; font-size: 1.02rem; font-weight: 600; }
+    .header p { margin: 2px 0 0; font-size: 0.74rem; color: #94a3b8; }
+
+    .nav-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
+      display: flex; border-top: 1px solid #cbd5e1; z-index: 100;
+    }
+    .nav-btn {
+      flex: 1; padding: 10px 4px; border: none; background: none;
+      font-size: 0.74rem; color: #64748b; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .nav-btn.active { color: var(--primary); font-weight: 600; border-top: 3px solid var(--primary); }
+    .badge {
+      background: var(--danger); color: #fff; font-size: 0.65rem;
+      padding: 1px 6px; border-radius: 10px; margin-left: 2px;
+    }
+
+    .container { max-width: 720px; margin: 0 auto; padding: 12px; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .card {
+      background: #fff; border-radius: 12px; padding: 13px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 12px;
+    }
+
+    .row-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    label { font-size: 0.78rem; font-weight: 500; display: block; margin-bottom: 3px; color: #334155; }
+    input[type="text"], input[type="number"], select {
+      width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1;
+      border-radius: 8px; font-size: 0.88rem; background: #fff;
+    }
+
+    .roster-status {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.74rem; color: #475569; margin-bottom: 6px;
+    }
+    .toggle-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 0.8rem; color: #1e293b; background: #f8fafc;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid #e2e8f0;
+      margin-bottom: 10px; cursor: pointer;
+    }
+    .toggle-row input { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+
+    .btn {
+      width: 100%; padding: 11px; border: none; border-radius: 10px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-sm { padding: 9px 10px; font-size: 0.82rem; width: auto; flex: 1; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-amber { background: #d97706; color: #fff; }
+    .btn-outline { background: #fff; border: 1.5px solid #cbd5e1; color: var(--dark); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Camera Viewport */
+    .camera-wrap {
+      position: relative; width: 100%; max-width: 360px; margin: 0 auto 10px;
+      aspect-ratio: 3 / 4; background: #0f172a; border-radius: 12px; overflow: hidden;
+    }
+    #video, #previewCanvas {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;
+    }
+    #previewCanvas { display: none; z-index: 5; }
+
+    .guide-overlay {
+      position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    }
+    .guide-border {
+      position: absolute; inset: 1.5%; border: 1.5px dashed rgba(255,255,255,0.55); border-radius: 6px;
+    }
+    .corner {
+      position: absolute; width: 28px; height: 28px; border: 4px solid #22c55e;
+    }
+    .tl { top: 4px; left: 4px; border-right: none; border-bottom: none; }
+    .tr { top: 4px; right: 4px; border-left: none; border-bottom: none; }
+    .bl { bottom: 4px; left: 4px; border-right: none; border-top: none; }
+    .br { bottom: 4px; right: 4px; border-left: none; border-top: none; }
+    .guide-hint {
+      position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.72); color: #fff; font-size: 0.72rem;
+      padding: 3px 10px; border-radius: 20px; white-space: nowrap;
+    }
+    .guide-sub {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.62); color: #e2e8f0; font-size: 0.66rem;
+      padding: 2px 9px; border-radius: 14px; white-space: nowrap;
+    }
+
+    /* Camera Error Fallback Overlay */
+    #camErrorBox {
+      position: absolute; inset: 0; z-index: 6;
+      background: rgba(15, 23, 42, 0.94); color: #fff;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 18px; gap: 10px;
+    }
+    #camErrorBox .err-title { font-size: 0.95rem; font-weight: 600; color: #fde047; }
+    #camErrorBox .err-desc { font-size: 0.76rem; color: #cbd5e1; line-height: 1.5; }
+    #camErrorBox .err-raw {
+      font-size: 0.66rem; color: #94a3b8; background: rgba(255,255,255,0.08);
+      padding: 4px 8px; border-radius: 6px; word-break: break-word; max-width: 100%;
+    }
+
+    .btn-stack { display: flex; flex-direction: column; gap: 8px; }
+    .btn-row { display: flex; gap: 8px; }
+
+    /* Status & Match Banners */
+    .align-badge {
+      display: inline-block; font-size: 0.72rem; font-weight: 500;
+      padding: 2px 8px; border-radius: 12px; margin-bottom: 8px;
+    }
+    .align-ok { background: #dcfce7; color: #166534; }
+    .align-warn { background: #fef3c7; color: #92400e; }
+
+    .match-box {
+      padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; font-size: 0.85rem;
+    }
+    .match-ok { background: #f0fdf4; border: 1.5px solid #86efac; color: #14532d; }
+    .match-warn { background: #fffbeb; border: 1.5px solid #fcd34d; color: #78350f; }
+
+    .extra-box {
+      background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 10px;
+      padding: 10px; margin-top: 8px; display: none;
+    }
+
+    .score-banner {
+      text-align: center; padding: 10px; border-radius: 10px;
+      background: #eff6ff; border: 1.5px solid #bfdbfe; margin-bottom: 10px;
+    }
+    .score-num { font-size: 1.8rem; font-weight: 700; color: var(--primary); line-height: 1.2; }
+    .ans-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 12px; }
+    .ans-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 7px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;
+      font-size: 0.82rem;
+    }
+    .ans-row.correct { border-color: #86efac; background: #f0fdf4; }
+    .ans-row.wrong { border-color: #fca5a5; background: #fef2f2; }
+    .ans-row.dbl { border-color: #f59e0b; background: #fffbeb; }
+    .choice-btns { display: flex; gap: 3px; }
+    .c-btn {
+      width: 25px; height: 25px; border-radius: 50%; border: 1px solid #94a3b8;
+      background: #fff; font-size: 0.74rem; cursor: pointer; padding: 0;
+    }
+    .c-btn.selected { background: var(--dark); color: #fff; border-color: var(--dark); font-weight: 600; }
+
+    .q-summary {
+      font-size: 0.78rem; color: #334155; background: #f8fafc;
+      padding: 8px 10px; border-radius: 8px; margin-bottom: 10px;
+      border: 1px solid #e2e8f0;
+    }
+    .q-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 9px 4px; border-bottom: 1px solid #e2e8f0; font-size: 0.86rem;
+    }
+    .q-item:last-child { border-bottom: none; }
+    .tag-extra {
+      background: #fef3c7; color: #b45309; font-size: 0.66rem;
+      padding: 1px 6px; border-radius: 6px; margin-left: 4px;
+    }
+
+    #toast {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 9px 16px; border-radius: 24px;
+      font-size: 0.8rem; z-index: 999; display: none; max-width: 92vw; text-align: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.28);
+    }
+
+    /* ==================== A4 SINGLE ANSWER SHEET ==================== */
+    .a4-preview-wrap {
+      background: #fff; padding: 12px; border-radius: 10px;
+      display: flex; flex-direction: column; align-items: center;
+      font-family: 'Sarabun', sans-serif;
+    }
+    .a4-sheet-frame {
+      width: 100%; max-width: 180mm;
+      border: 1.5px solid #000;
+      background: #fff;
+      font-family: 'Sarabun', sans-serif;
+    }
+    .a4-top-bar {
+      background: #d9d9d9;
+      text-align: center;
+      font-size: 22px;
+      font-weight: 700;
+      padding: 8px 0;
+      color: #000;
+      font-family: 'Sarabun', sans-serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .a4-header-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 18px 4px 18px;
+      gap: 10px;
+    }
+    .a4-info-lines {
+      flex: 1;
+      font-size: 15px;
+      line-height: 1.85;
+      color: #000;
+      font-family: 'Sarabun', sans-serif;
+    }
+    .dotted-val {
+      display: inline-block;
+      border-bottom: 1.5px dotted #000;
+      padding: 0 8px;
+      font-weight: 600;
+      text-align: center;
+      min-width: 120px;
+    }
+    .a4-logo-box {
+      width: 72px; height: 72px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .a4-logo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .a4-logo-placeholder {
+      width: 68px; height: 68px; border-radius: 50%;
+      border: 1.5px dashed #94a3b8; color: #64748b;
+      font-size: 10px; text-align: center; display: flex;
+      align-items: center; justify-content: center; padding: 4px;
+    }
+    .a4-scan-area {
+      padding: 2px 10px 8px 10px;
+      display: flex;
+      justify-content: center;
+    }
+    .a4-footer-note {
+      width: 100%; max-width: 180mm;
+      text-align: right;
+      font-size: 16px;
+      font-weight: 600;
+      margin-top: 6px;
+      color: #000;
+      font-family: 'Sarabun', sans-serif;
+    }
+
+    @media print {
+      body { background: #fff; padding: 0; margin: 0; }
+      .header, .nav-bar, .no-print, #toast, #tab-scan, #tab-queue, #tab-key { display: none !important; }
+      #tab-print { display: block !important; }
+      .container { max-width: 100%; padding: 0; margin: 0; }
+      .card { box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
+      .a4-preview-wrap { padding: 4mm 0 0 0; }
+      .a4-sheet-frame { width: 178mm; max-width: 178mm; }
+      .a4-footer-note { width: 178mm; max-width: 178mm; }
+      @page { size: A4 portrait; margin: 8mm; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<div class="header no-print">
+  <h1>📷 ระบบตรวจข้อสอบ OMR (ว23103 ม.3/1 – ม.3/12)</h1>
+  <p>อ่านชั้น • อ่านเลขที่ • จับคู่ชื่ออัตโนมัติ • รองรับปากกาและ 2B</p>
+</div>
+
+<div class="container">
+
+  <!-- ==================== TAB 1: SCANNER ==================== -->
+  <div id="tab-scan" class="tab-content active">
+    <div class="card">
+      <div class="roster-status">
+        <span id="rosterInfo">กำลังโหลดรายชื่อนักเรียน...</span>
+        <button onclick="fetchRosterFromSheets(true)" style="border:none; background:none; color:var(--primary); cursor:pointer; font-size:0.75rem; font-weight:600;">🔄 อัปเดตรายชื่อ</button>
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="autoQueueToggle">
+        <span><strong>โหมดสแกนต่อเนื่องไว:</strong> บันทึกลงคิวอัตโนมัติเมื่อจับคู่ชื่อได้และไม่ฝนซ้ำ</span>
+      </label>
+
+      <div class="camera-wrap">
+        <video id="video" autoplay playsinline muted webkit-playsinline></video>
+        <canvas id="previewCanvas"></canvas>
+
+        <div class="guide-overlay" id="guideOverlay">
+          <div class="guide-border"></div>
+          <div class="guide-hint">ทาบสี่เหลี่ยมดำ 4 มุมให้ตรงมุมเขียว</div>
+          <div class="guide-sub">วางกระดาษราบในที่สว่าง ไม่ให้เงามือบัง</div>
+          <div class="corner tl"></div><div class="corner tr"></div>
+          <div class="corner bl"></div><div class="corner br"></div>
+        </div>
+
+        <!-- กล่องแจ้งเตือนเมื่อกล้องสดเปิดไม่ได้ -->
+        <div id="camErrorBox">
+          <div class="err-title">⚠️ เปิดกล้องสดในหน้านี้ไม่ได้</div>
+          <div class="err-desc" id="camErrorDesc">
+            Google Apps Script มักบล็อกกล้องสดใน iframe — กดปุ่ม <strong>"ถ่ายรูปด้วยกล้องมือถือ"</strong> ด้านล่างเพื่อตรวจได้ทันที หรือนำไฟล์นี้ไปวางบน GitHub Pages เพื่อสแกนสดครับ
+          </div>
+          <div class="err-raw" id="camErrorRaw"></div>
+          <button class="btn btn-amber" onclick="document.getElementById('nativeCamInput').click()">📷 ถ่ายรูปด้วยกล้องมือถือ</button>
+          <button class="btn btn-outline" onclick="startCamera()" style="padding:8px; font-size:0.8rem;">🔄 ลองเปิดกล้องสดอีกครั้ง</button>
+        </div>
+      </div>
+
+      <!-- แยก 2 input: กล้องมือถือโดยตรง (capture) และ เลือกรูปจากคลัง -->
+      <input type="file" id="nativeCamInput" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event)">
+      <input type="file" id="photoInput" accept="image/*" style="display:none;" onchange="handlePhotoUpload(event)">
+
+      <div class="btn-stack" id="captureBtns">
+        <button class="btn btn-amber" onclick="document.getElementById('nativeCamInput').click()">📷 ถ่ายรูปตรวจ (กล้องมือถือ — แนะนำ)</button>
+        <div class="btn-row">
+          <button class="btn btn-primary btn-sm" id="btnCapture" onclick="captureFromVideo()">🎥 สแกนจากกล้องสด</button>
+          <button class="btn btn-outline btn-sm" id="btnUpload" onclick="document.getElementById('photoInput').click()">📂 เลือกรูปจากคลัง</button>
+        </div>
+      </div>
+      <button class="btn btn-outline" id="btnRetake" onclick="resetCamera()" style="display:none;">🔄 สแกนใบถัดไป</button>
+    </div>
+
+    <!-- Result Box -->
+    <div class="card" id="resultBox" style="display:none;">
+      <div id="alignStatus"></div>
+      <div id="matchBanner" class="match-box match-ok"></div>
+
+      <div class="row-grid">
+        <div>
+          <label>ชั้น (อ่านจากใบคำตอบ)</label>
+          <select id="stuRoom" onchange="onManualRoomOrNoChange()">
+            <option value="">-- ไม่ระบุ --</option>
+            <option value="ม.3/1">ม.3/1</option><option value="ม.3/2">ม.3/2</option>
+            <option value="ม.3/3">ม.3/3</option><option value="ม.3/4">ม.3/4</option>
+            <option value="ม.3/5">ม.3/5</option><option value="ม.3/6">ม.3/6</option>
+            <option value="ม.3/7">ม.3/7</option><option value="ม.3/8">ม.3/8</option>
+            <option value="ม.3/9">ม.3/9</option><option value="ม.3/10">ม.3/10</option>
+            <option value="ม.3/11">ม.3/11</option><option value="ม.3/12">ม.3/12</option>
+          </select>
+        </div>
+        <div>
+          <label>เลขที่ (อ่านจากใบคำตอบ)</label>
+          <input type="number" id="stuNo" min="1" max="59" placeholder="1–59" oninput="onManualRoomOrNoChange()">
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label>ชื่อ-นามสกุลที่จับคู่ได้ (แก้ได้)</label>
+        <select id="stuSelect" onchange="onStudentSelectChange()"></select>
+      </div>
+
+      <div class="extra-box" id="extraBox">
+        <div style="font-size:0.78rem; font-weight:600; color:#b45309; margin-bottom:6px;">
+          ⚠️ ไม่พบชื่อในระบบ / ชื่อตกหล่น — กรอกเพิ่มได้ทันที
+        </div>
+        <div class="row-grid">
+          <div>
+            <label>เลขที่</label>
+            <input type="text" id="extraNo" placeholder="เช่น 43">
+          </div>
+          <div>
+            <label>รหัสนักเรียน</label>
+            <input type="text" id="extraId" placeholder="เช่น 23999">
+          </div>
+        </div>
+        <div>
+          <label>ชื่อ-นามสกุล</label>
+          <input type="text" id="extraName" placeholder="กรอกชื่อ-นามสกุลนักเรียน">
+        </div>
+      </div>
+
+      <div class="score-banner" style="margin-top:10px;">
+        <div style="font-size:0.84rem;">คะแนนตอนที่ 1</div>
+        <div class="score-num" id="scoreDisplay">0 / 10</div>
+        <div id="warnSummary" style="font-size:0.74rem; color:#b45309; margin-top:2px;"></div>
+        <div style="font-size:0.72rem; color:#64748b;">แตะตัวเลือกด้านล่างเพื่อแก้ไขคำตอบได้ทันที</div>
+      </div>
+      <div class="ans-grid" id="ansEditor"></div>
+      <button class="btn btn-success" onclick="saveToLocalQueue()">💾 บันทึกไว้ในมือถือ (รอส่ง)</button>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 2: QUEUE ==================== -->
+  <div id="tab-queue" class="tab-content">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <strong>รายการคะแนนที่เก็บในมือถือ</strong>
+        <button onclick="clearQueue()" style="background:none; border:none; color:var(--danger); font-size:0.8rem; cursor:pointer;">ล้างทั้งหมด</button>
+      </div>
+      <div id="queueSummary" class="q-summary" style="display:none;"></div>
+      <div id="queueList" style="margin-bottom:14px;"></div>
+      <button class="btn btn-success" id="btnSync" onclick="syncAllToSheets()">☁️ ส่งคะแนนทั้งหมดเข้า Google Sheets</button>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 3: PRINT SHEET (1 PAGE A4) ==================== -->
+  <div id="tab-print" class="tab-content">
+    <div class="card no-print">
+      <p style="margin:0 0 8px; font-size:0.84rem;">
+        ใบกระดาษคำตอบ <strong>1 ใบเต็ม 1 หน้า A4</strong> พร้อมช่องฝน <strong>ชั้น (ม.3/1–12)</strong>, <strong>เลขที่ (01–59)</strong> และคำตอบ <strong>ข้อ 1–10</strong>
+      </p>
+      <p style="margin:0 0 10px; font-size:0.76rem; color:#475569;">
+        * ตอนสั่งพิมพ์ให้ตั้ง <strong>Scale: 100%</strong> และติ๊กเปิด <strong>Background graphics (กราฟิกพื้นหลัง)</strong> เพื่อแสดงแถบสีเทาครบถ้วน
+      </p>
+      <div style="margin-bottom:10px;">
+        <label>อัปโหลดตราโรงเรียนจอมทอง (เลือกครั้งเดียว ระบบจำไว้ให้)</label>
+        <input type="file" id="logoUpload" accept="image/*" onchange="handleLogoUpload(event)">
+      </div>
+      <button class="btn btn-primary" onclick="window.print()">🖨️ สั่งพิมพ์ใบกระดาษคำตอบ (1 หน้า A4)</button>
+    </div>
+
+    <div class="card">
+      <div class="a4-preview-wrap">
+        <div class="a4-sheet-frame">
+          <div class="a4-top-bar">กระดาษคำตอบ</div>
+          <div class="a4-header-info">
+            <div class="a4-info-lines">
+              <div>
+                รายวิชา <span class="dotted-val">ว23103 เทคโนโลยี ม.3</span>
+                โรงเรียน <span class="dotted-val">จอมทอง</span>
+              </div>
+              <div style="font-size:14px;">
+                คำชี้แจง : ระบาย <strong>ชั้น</strong>, <strong>เลขที่</strong> และ <strong>คำตอบ</strong> ลงในช่อง
+                <span style="display:inline-block; width:13px; height:13px; border:1.5px solid #000; border-radius:50%; vertical-align:middle; margin:0 2px;"></span>
+                ด้วยปากกาสีเข้มหรือดินสอ 2B ให้เต็มวง
+              </div>
+            </div>
+            <div class="a4-logo-box" id="logoContainer">
+              <div class="a4-logo-placeholder no-print">ตราโรงเรียน</div>
+            </div>
+          </div>
+
+          <div class="a4-scan-area" id="omrSvgHost"></div>
+        </div>
+        <div class="a4-footer-note">มีต่อหน้าหลัง</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 4: ANSWER KEY ==================== -->
+  <div id="tab-key" class="tab-content">
+    <div class="card">
+      <strong>ตั้งค่าเฉลย ตอนที่ 1 (10 ข้อ)</strong>
+      <p style="font-size:0.78rem; color:#64748b; margin:4px 0 12px;">ค่าเริ่มต้นคือเฉลยวิชา ว23103 ม.3 ล่าสุด</p>
+      <div class="ans-grid" id="keyEditor"></div>
+      <button class="btn btn-primary" onclick="saveKey()">✅ บันทึกเฉลย</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- Bottom Navigation -->
+<div class="nav-bar no-print">
+  <button class="nav-btn active" onclick="switchTab('scan', this)"><span>📷</span>สแกนตรวจ</button>
+  <button class="nav-btn" onclick="switchTab('queue', this)"><span>📋</span>รอส่ง <span class="badge" id="qBadge">0</span></button>
+  <button class="nav-btn" onclick="switchTab('print', this)"><span>🖨️</span>ใบคำตอบ</button>
+  <button class="nav-btn" onclick="switchTab('key', this)"><span>🔑</span>เฉลย</button>
+</div>
+
+<script>
+  // ===== หากนำไฟล์ Index.html นี้ไปวางบน GitHub Pages ให้วาง URL /exec ของ Apps Script ที่นี่ =====
+  // (หากเปิดใช้งานผ่านลิงก์ Apps Script โดยตรง ให้ปล่อยว่าง '' ไว้ได้เลย)
+  const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbxBU1xPTwcAjkYmKgGb4eQD3jYd0KPYuYOYmqKpwZ_5AWvx0XjYSdY4o2KwXsMgkhNtCg/exec';
+  const IS_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
+
+  const SVG_W = 300, SVG_H = 400;
+  const CHOICES = ['ก', 'ข', 'ค', 'ง'];
+  const DEFAULT_KEY = ['ข', 'ค', 'ข', 'ค', 'ก', 'ค', 'ข', 'ก', 'ง', 'ง'];
+
+  const ANCHORS_CANON = [
+    { x: 13 / SVG_W,  y: 13 / SVG_H },
+    { x: 287 / SVG_W, y: 13 / SVG_H },
+    { x: 287 / SVG_W, y: 387 / SVG_H },
+    { x: 13 / SVG_W,  y: 387 / SVG_H }
+  ];
+
+  const ROOM_R = 7.0;
+  function getRoomPos(idx) {
+    const col = idx < 6 ? 0 : 1;
+    const row = idx % 6;
+    return { x: (col === 0 ? 64 : 118) / SVG_W, y: (100 + row * 26) / SVG_H, r: ROOM_R };
+  }
+
+  const NO_R = 5.6;
+  function getTensPos(d) { return { x: 186 / SVG_W, y: (95 + d * 16) / SVG_H, r: NO_R }; }
+  function getOnesPos(d) { return { x: 240 / SVG_W, y: (95 + d * 16) / SVG_H, r: NO_R }; }
+
+  const ANS_R = 6.4;
+  function getAnsPos(qIdx, cIdx) {
+    const block = qIdx < 5 ? 0 : 1;
+    const row = qIdx % 5;
+    const baseX = block === 0 ? 62 : 194;
+    return { x: (baseX + cIdx * 22) / SVG_W, y: (288 + row * 18) / SVG_H, r: ANS_R };
+  }
+
+  // ==================== STATE ====================
+  let answerKey = safeJsonParse(localStorage.getItem('omr_v23103_key'), [...DEFAULT_KEY]);
+  let queue = safeJsonParse(localStorage.getItem('omr_v23103_queue'), []);
+  let rosterData = safeJsonParse(localStorage.getItem('omr_v23103_roster'), []);
+  let currentAnswers = Array(10).fill('');
+  let currentDoubles = Array(10).fill(false);
+  let activeStream = null;
+  let camWatchdog = null;
+  let autoTimer = null;
+
+  function safeJsonParse(str, fallback) {
+    try { return str ? JSON.parse(str) : fallback; } catch { return fallback; }
+  }
+  function safeSetStorage(k, v) {
+    try { localStorage.setItem(k, v); } catch (e) {}
+  }
+
+  function showToast(msg, duration = 2400) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.display = 'none'; }, duration);
+  }
+
+  function playBeep(freq = 880, ms = 90) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq; gain.gain.value = 0.08;
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => { osc.stop(); ctx.close(); }, ms);
+    } catch (e) {}
+  }
+
+  window.onload = () => {
+    renderPrintSheet();
+    loadSavedLogo();
+    renderKeyEditor();
+    renderQueue();
+    if (rosterData.length > 0) {
+      document.getElementById('rosterInfo').textContent = `รายชื่อในเครื่อง: ${rosterData.length} คน`;
+    }
+    fetchRosterFromSheets(false);
+    startCamera();
+  };
+
+  // ==================== LOGO ====================
+  function handleLogoUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      safeSetStorage('omr_school_logo', ev.target.result);
+      document.getElementById('logoContainer').innerHTML = `<img src="${ev.target.result}" alt="School Logo">`;
+    };
+    reader.readAsDataURL(file);
+  }
+  function loadSavedLogo() {
+    const saved = localStorage.getItem('omr_school_logo');
+    if (saved) {
+      document.getElementById('logoContainer').innerHTML = `<img src="${saved}" alt="School Logo">`;
+    }
+  }
+
+  // ==================== API BRIDGE (GAS + GITHUB PAGES) ====================
+  function fetchRosterFromSheets(showMsg) {
+    const infoEl = document.getElementById('rosterInfo');
+    infoEl.textContent = 'กำลังอัปเดตรายชื่อจาก Google Sheets...';
+
+    const onSuccess = res => {
+      if (res && res.success && res.roster && res.roster.length > 0) {
+        rosterData = res.roster;
+        safeSetStorage('omr_v23103_roster', JSON.stringify(rosterData));
+        infoEl.textContent = `รายชื่อพร้อมใช้งาน: ${rosterData.length} คน`;
+        if (showMsg) showToast(`✅ อัปเดตรายชื่อสำเร็จ (${rosterData.length} คน)`);
+      } else {
+        infoEl.textContent = (res && res.message) ? res.message : 'ไม่พบรายชื่อในชีต';
+      }
+    };
+    const onFail = () => {
+      infoEl.textContent = rosterData.length > 0
+        ? `โหมดออฟไลน์ (${rosterData.length} คน)`
+        : 'โหลดรายชื่อไม่ได้';
+    };
+
+    if (IS_GAS) {
+      google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFail).getStudentRoster();
+    } else if (GAS_API_URL) {
+      fetch(`${GAS_API_URL}?action=roster`)
+        .then(r => r.json())
+        .then(onSuccess)
+        .catch(onFail);
+    } else {
+      infoEl.textContent = rosterData.length > 0
+        ? `รายชื่อในเครื่อง: ${rosterData.length} คน (ยังไม่ตั้ง GAS_API_URL)`
+        : 'ยังไม่ได้ตั้งค่า GAS_API_URL';
+    }
+  }
+
+  function populateStudentDropdown(room, selectedNo = '') {
+    const select = document.getElementById('stuSelect');
+    const list = rosterData.filter(s => s.room === room);
+    select.innerHTML = '';
+
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = list.length > 0 ? '-- เลือกนักเรียน --' : '-- กรุณาเลือกห้องหรือกรอกเอง --';
+    select.appendChild(placeholder);
+
+    let matchedVal = '';
+    list.forEach(s => {
+      const opt = document.createElement('option');
+      const val = JSON.stringify(s);
+      opt.value = val;
+      opt.textContent = `เลขที่ ${s.no} - ${s.name} (${s.stuId})`;
+      if (selectedNo !== '' && Number(s.no) === Number(selectedNo)) {
+        matchedVal = val;
+      }
+      select.appendChild(opt);
+    });
+
+    const extraOpt = document.createElement('option');
+    extraOpt.value = '__EXTRA__';
+    extraOpt.textContent = '➕ ไม่มีชื่อในระบบ / ชื่อตกหล่น (กรอกเอง)';
+    select.appendChild(extraOpt);
+
+    if (matchedVal) {
+      select.value = matchedVal;
+    } else if (room && selectedNo !== '') {
+      select.value = '__EXTRA__';
+      document.getElementById('extraNo').value = selectedNo;
+    }
+    onStudentSelectChange();
+    return Boolean(matchedVal);
+  }
+
+  function onStudentSelectChange() {
+    const val = document.getElementById('stuSelect').value;
+    const isExtra = (val === '__EXTRA__');
+    document.getElementById('extraBox').style.display = isExtra ? 'block' : 'none';
+    if (isExtra && !document.getElementById('extraNo').value) {
+      document.getElementById('extraNo').value = document.getElementById('stuNo').value;
+    }
+    updateMatchBannerFromControls();
+  }
+
+  function onManualRoomOrNoChange() {
+    populateStudentDropdown(
+      document.getElementById('stuRoom').value,
+      document.getElementById('stuNo').value.trim()
+    );
+  }
+
+  function updateMatchBannerFromControls() {
+    const banner = document.getElementById('matchBanner');
+    const room = document.getElementById('stuRoom').value;
+    const val = document.getElementById('stuSelect').value;
+
+    if (val && val !== '__EXTRA__') {
+      const stu = JSON.parse(val);
+      banner.className = 'match-box match-ok';
+      banner.innerHTML = `✅ <strong>จับคู่ชื่อสำเร็จ:</strong> ${stu.room} เลขที่ <strong>${stu.no}</strong><br>${stu.name} (รหัส ${stu.stuId})`;
+    } else if (val === '__EXTRA__') {
+      const no = document.getElementById('extraNo').value.trim() || document.getElementById('stuNo').value.trim() || '?';
+      banner.className = 'match-box match-warn';
+      banner.innerHTML = `⚠️ อ่านได้ <strong>${room || 'ไม่ทราบห้อง'} เลขที่ ${no}</strong> แต่ไม่พบชื่อในระบบ — กรุณากรอกชื่อด้านล่าง`;
+    } else {
+      banner.className = 'match-box match-warn';
+      banner.innerHTML = `⚠️ ยังไม่พบการจับคู่ชั้น/เลขที่ — กรุณาเลือกห้องและชื่อนักเรียนด้านล่าง`;
+    }
+  }
+
+  function switchTab(tabId, btn) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById('tab-' + tabId).classList.add('active');
+    btn.classList.add('active');
+    if (tabId === 'queue') renderQueue();
+  }
+
+  // ==================== CAMERA (WITH DIAGNOSTIC ERROR BOX) ====================
+  function showCamError(desc, raw = '') {
+    const box = document.getElementById('camErrorBox');
+    document.getElementById('camErrorDesc').innerHTML = desc;
+    const rawEl = document.getElementById('camErrorRaw');
+    if (raw) {
+      rawEl.textContent = raw;
+      rawEl.style.display = 'block';
+    } else {
+      rawEl.style.display = 'none';
+    }
+    box.style.display = 'flex';
+  }
+  function hideCamError() {
+    document.getElementById('camErrorBox').style.display = 'none';
+  }
+
+  async function startCamera() {
+    clearTimeout(camWatchdog);
+    hideCamError();
+    const video = document.getElementById('video');
+    video.muted = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+
+    if (activeStream) {
+      activeStream.getTracks().forEach(t => t.stop());
+      activeStream = null;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCamError(
+        'เบราว์เซอร์หรือกรอบหน้าเว็บนี้ไม่รองรับการเปิดกล้องสด — ใช้ปุ่ม <strong>"ถ่ายรูปด้วยกล้องมือถือ"</strong> ด้านล่างได้ทันทีครับ',
+        'getUserMedia unavailable in this context'
+      );
+      return;
+    }
+
+    try {
+      try {
+        activeStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+      } catch (innerErr) {
+        if (innerErr.name === 'OverconstrainedError' || innerErr.name === 'NotFoundError') {
+          activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } else {
+          throw innerErr;
+        }
+      }
+
+      video.srcObject = activeStream;
+      video.onloadedmetadata = () => {
+        if (video.videoWidth > 0) hideCamError();
+      };
+      video.onplaying = () => {
+        clearTimeout(camWatchdog);
+        hideCamError();
+      };
+
+      await video.play();
+
+      // หากผ่านไป 4 วินาทียังไม่มีภาพ (เช่น ติด iframe หรือ Autoplay block) ให้โชว์ทางออกทันที
+      camWatchdog = setTimeout(() => {
+        if (!video.videoWidth || !video.videoHeight) {
+          showCamError(
+            'เปิดสตรีมกล้องได้แต่ไม่มีภาพส่งมา — หากใช้ <strong>Brave</strong> ลองเปิด Autoplay / ปิด Shields ชั่วคราว หรือใช้ปุ่ม <strong>"ถ่ายรูปด้วยกล้องมือถือ"</strong> ด้านล่างครับ',
+            'Timeout: videoWidth=0'
+          );
+        }
+      }, 4000);
+
+    } catch (err) {
+      const msg = `${err.name || 'Error'}: ${err.message || err}`;
+      let hint = '';
+      if (err.name === 'NotAllowedError' || /policy|denied|permission/i.test(msg)) {
+        hint = IS_GAS
+          ? 'Google Apps Script บล็อกกล้องสดใน iframe (พบได้ในโปรเจกต์ใหม่) — กดปุ่ม <strong>"ถ่ายรูปด้วยกล้องมือถือ"</strong> ด้านล่างเพื่อตรวจได้ทันที หรือนำไฟล์นี้ไปวางบน GitHub Pages เพื่อสแกนสดครับ'
+          : 'เบราว์เซอร์ยังไม่ได้อนุญาตใช้กล้อง — กดรูปไอคอนตั้งค่าข้างช่อง URL > อนุญาตกล้อง แล้วกดลองใหม่ครับ';
+      } else if (err.name === 'NotReadableError') {
+        hint = 'กล้องอาจถูกใช้งานโดยแอปอื่นอยู่ ลองปิดแอปอื่นแล้วกดลองใหม่ครับ';
+      } else {
+        hint = 'ไม่สามารถเปิดกล้องสดได้ — ใช้ปุ่ม <strong>"ถ่ายรูปด้วยกล้องมือถือ"</strong> ด้านล่างได้ทันทีครับ';
+      }
+      showCamError(hint, msg);
+    }
+  }
+
+  function captureFromVideo() {
+    const video = document.getElementById('video');
+    if (!video.videoWidth || !video.videoHeight) {
+      showToast('⚠️ กล้องสดไม่พร้อม — กำลังเปิดกล้องมือถือให้ครับ');
+      document.getElementById('nativeCamInput').click();
+      return;
+    }
+    const canvas = document.getElementById('previewCanvas');
+    const w = 450, h = 600;
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const targetRatio = w / h;
+    let sx = 0, sy = 0, sw = vw, sh = vh;
+    if (vw / vh > targetRatio) {
+      sw = vh * targetRatio;
+      sx = (vw - sw) / 2;
+    } else {
+      sh = vw / targetRatio;
+      sy = (vh - sh) / 2;
+    }
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+    processCanvas(canvas, ctx, w, h);
+  }
+
+  function handlePhotoUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.getElementById('previewCanvas');
+      const w = 450, h = 600;
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, w, h);
+      const scale = Math.min(w / img.width, h / img.height);
+      const dw = img.width * scale, dh = img.height * scale;
+      ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      URL.revokeObjectURL(objUrl);
+      processCanvas(canvas, ctx, w, h);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      showToast('❌ เปิดไฟล์รูปภาพไม่สำเร็จ');
+    };
+    img.src = objUrl;
+    e.target.value = '';
+  }
+
+  // ==================== 4-CORNER ANCHOR DETECTION & HOMOGRAPHY ====================
+  function pixelVal(data, idx) {
+    const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    return 0.6 * lum + 0.4 * r;
+  }
+
+  function findCornerAnchor(data, w, h, x0, y0, x1, y1) {
+    x0 = Math.max(2, Math.floor(x0)); y0 = Math.max(2, Math.floor(y0));
+    x1 = Math.min(w - 2, Math.ceil(x1)); y1 = Math.min(h - 2, Math.ceil(y1));
+    let minV = 255, maxV = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const v = pixelVal(data, (y * w + x) * 4);
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+      }
+    }
+    if (maxV - minV < 45) return null;
+    const th = Math.min(115, minV + 0.35 * (maxV - minV));
+    let sumX = 0, sumY = 0, count = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (pixelVal(data, (y * w + x) * 4) <= th) {
+          sumX += x; sumY += y; count++;
+        }
+      }
+    }
+    const roiArea = (x1 - x0) * (y1 - y0);
+    if (count < 35 || count > roiArea * 0.65) return null;
+    return { x: sumX / count, y: sumY / count };
+  }
+
+  function detectCornerHomography(data, w, h) {
+    const tl = findCornerAnchor(data, w, h, 0, 0, w * 0.112, h * 0.092);
+    const tr = findCornerAnchor(data, w, h, w * 0.888, 0, w, h * 0.092);
+    const br = findCornerAnchor(data, w, h, w * 0.892, h * 0.935, w, h);
+    const bl = findCornerAnchor(data, w, h, 0, h * 0.935, w * 0.108, h);
+    if (!tl || !tr || !br || !bl) return null;
+
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const topW = dist(tl, tr), botW = dist(bl, br);
+    const leftH = dist(tl, bl), rightH = dist(tr, br);
+    if (topW < w * 0.72 || botW < w * 0.72 || leftH < h * 0.78 || rightH < h * 0.78) return null;
+    const wRatio = topW / botW, hRatio = leftH / rightH;
+    if (wRatio < 0.8 || wRatio > 1.25 || hRatio < 0.8 || hRatio > 1.25) return null;
+
+    const dst = [
+      { x: tl.x / w, y: tl.y / h },
+      { x: tr.x / w, y: tr.y / h },
+      { x: br.x / w, y: br.y / h },
+      { x: bl.x / w, y: bl.y / h }
+    ];
+    const H = solveHomography(ANCHORS_CANON, dst);
+    if (!H) return null;
+    return { H, pts: [tl, tr, br, bl] };
+  }
+
+  function solveHomography(src, dst) {
+    const A = [];
+    for (let i = 0; i < 4; i++) {
+      const { x, y } = src[i], { x: u, y: v } = dst[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+    }
+    const n = 8;
+    for (let col = 0; col < n; col++) {
+      let maxRow = col;
+      for (let r = col + 1; r < n; r++) {
+        if (Math.abs(A[r][col]) > Math.abs(A[maxRow][col])) maxRow = r;
+      }
+      if (Math.abs(A[maxRow][col]) < 1e-10) return null;
+      [A[col], A[maxRow]] = [A[maxRow], A[col]];
+      for (let r = col + 1; r < n; r++) {
+        const f = A[r][col] / A[col][col];
+        for (let c = col; c <= n; c++) A[r][c] -= f * A[col][c];
+      }
+    }
+    const h = new Array(9);
+    h[8] = 1;
+    for (let r = n - 1; r >= 0; r--) {
+      let sum = A[r][n];
+      for (let c = r + 1; c < n; c++) sum -= A[r][c] * h[c];
+      h[r] = sum / A[r][r];
+    }
+    return h;
+  }
+
+  function projectPt(H, x, y) {
+    if (!H) return { x, y };
+    const denom = H[6] * x + H[7] * y + H[8];
+    return {
+      x: (H[0] * x + H[1] * y + H[2]) / denom,
+      y: (H[3] * x + H[4] * y + H[5]) / denom
+    };
+  }
+
+  // ==================== BUBBLE READING ENGINE ====================
+  function getRegionVal(data, w, h, cx, cy, radius) {
+    let total = 0, count = 0;
+    const r2 = radius * radius;
+    const ix = Math.round(cx), iy = Math.round(cy);
+    const ir = Math.ceil(radius);
+    for (let y = iy - ir; y <= iy + ir; y++) {
+      for (let x = ix - ir; x <= ix + ir; x++) {
+        if (x >= 0 && x < w && y >= 0 && y < h) {
+          const dx = x - cx, dy = y - cy;
+          if (dx * dx + dy * dy <= r2) {
+            total += pixelVal(data, (y * w + x) * 4);
+            count++;
+          }
+        }
+      }
+    }
+    return count > 0 ? total / count : 255;
+  }
+
+  function readBubbleGroup(data, w, h, H, positions, topK) {
+    const measured = positions.map((p, idx) => {
+      const mapped = projectPt(H, p.x, p.y);
+      const px = mapped.x * w, py = mapped.y * h;
+      const sampleR = Math.max(3, p.r * 0.66 * (w / SVG_W));
+      const val = getRegionVal(data, w, h, px, py, sampleR);
+      return { idx, px, py, sampleR, rPx: p.r * (w / SVG_W), val };
+    });
+
+    const sortedBright = [...measured].sort((a, b) => b.val - a.val);
+    const k = Math.min(topK, Math.max(1, measured.length - 1));
+    const baseline = sortedBright.slice(0, k).reduce((s, m) => s + m.val, 0) / k;
+
+    const scored = measured.map(m => {
+      const drop = baseline - m.val;
+      const dropRatio = drop / Math.max(baseline, 80);
+      return { ...m, drop, dropRatio };
+    }).sort((a, b) => b.drop - a.drop);
+
+    const best = scored[0], second = scored[1];
+    const isMarked = best && best.dropRatio >= 0.12 && best.drop >= 18;
+    const isDouble = Boolean(
+      isMarked && second &&
+      second.dropRatio >= 0.16 && second.drop >= 24 &&
+      second.drop >= best.drop * 0.68
+    );
+
+    return { selectedIdx: isMarked ? best.idx : -1, isDouble, measured };
+  }
+
+  function processCanvas(canvas, ctx, w, h) {
+    clearTimeout(autoTimer);
+    hideCamError();
+    const imgData = ctx.getImageData(0, 0, w, h).data;
+    const det = detectCornerHomography(imgData, w, h);
+    const H = det ? det.H : null;
+
+    const roomPos = Array.from({ length: 12 }, (_, i) => getRoomPos(i));
+    const roomRes = readBubbleGroup(imgData, w, h, H, roomPos, 9);
+    const detectedRoom = roomRes.selectedIdx >= 0 ? `ม.3/${roomRes.selectedIdx + 1}` : '';
+
+    const tensPos = Array.from({ length: 6 }, (_, i) => getTensPos(i));
+    const onesPos = Array.from({ length: 10 }, (_, i) => getOnesPos(i));
+    const tensRes = readBubbleGroup(imgData, w, h, H, tensPos, 4);
+    const onesRes = readBubbleGroup(imgData, w, h, H, onesPos, 7);
+
+    let detectedNo = '';
+    if (onesRes.selectedIdx >= 0) {
+      const tVal = tensRes.selectedIdx >= 0 ? tensRes.selectedIdx : 0;
+      const num = tVal * 10 + onesRes.selectedIdx;
+      if (num > 0) detectedNo = String(num);
+    }
+
+    currentAnswers = [];
+    currentDoubles = [];
+    const ansOverlay = [];
+    for (let q = 0; q < 10; q++) {
+      const qPos = Array.from({ length: 4 }, (_, c) => getAnsPos(q, c));
+      const qRes = readBubbleGroup(imgData, w, h, H, qPos, 3);
+      currentAnswers.push(qRes.selectedIdx >= 0 ? CHOICES[qRes.selectedIdx] : '');
+      currentDoubles.push(qRes.isDouble);
+      ansOverlay.push(qRes);
+    }
+
+    if (det) {
+      det.pts.forEach(pt => {
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.85)'; ctx.fill();
+      });
+    }
+    const drawCircle = (m, color, lw = 2.5) => {
+      ctx.beginPath(); ctx.arc(m.px, m.py, m.rPx + 2, 0, Math.PI * 2);
+      ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.stroke();
+    };
+    if (roomRes.selectedIdx >= 0) {
+      drawCircle(roomRes.measured.find(m => m.idx === roomRes.selectedIdx), roomRes.isDouble ? '#f59e0b' : '#2563eb', 3);
+    }
+    if (tensRes.selectedIdx >= 0) {
+      drawCircle(tensRes.measured.find(m => m.idx === tensRes.selectedIdx), tensRes.isDouble ? '#f59e0b' : '#2563eb', 2.5);
+    }
+    if (onesRes.selectedIdx >= 0) {
+      drawCircle(onesRes.measured.find(m => m.idx === onesRes.selectedIdx), onesRes.isDouble ? '#f59e0b' : '#2563eb', 2.5);
+    }
+    for (let q = 0; q < 10; q++) {
+      const keyIdx = CHOICES.indexOf(answerKey[q]);
+      const selIdx = CHOICES.indexOf(currentAnswers[q]);
+      const ms = ansOverlay[q].measured;
+      if (keyIdx >= 0) drawCircle(ms.find(m => m.idx === keyIdx), '#16a34a', 2.8);
+      if (selIdx >= 0 && selIdx !== keyIdx) drawCircle(ms.find(m => m.idx === selIdx), '#dc2626', 2.8);
+      if (currentDoubles[q] && selIdx >= 0) drawCircle(ms.find(m => m.idx === selIdx), '#f59e0b', 3);
+    }
+
+    canvas.style.display = 'block';
+    document.getElementById('guideOverlay').style.display = 'none';
+    document.getElementById('captureBtns').style.display = 'none';
+    document.getElementById('btnRetake').style.display = 'flex';
+    document.getElementById('resultBox').style.display = 'block';
+
+    document.getElementById('alignStatus').innerHTML = det
+      ? '<span class="align-badge align-ok">🎯 จับมุมดำ 4 มุมอัตโนมัติสำเร็จ (แก้ความเอียงแล้ว)</span>'
+      : '<span class="align-badge align-warn">⚠️ ไม่พบมุมดำครบ 4 มุม — แนะนำถ่ายให้กระดาษเต็มกรอบและเช็กผลอีกครั้ง</span>';
+
+    document.getElementById('stuRoom').value = detectedRoom;
+    document.getElementById('stuNo').value = detectedNo;
+    document.getElementById('extraNo').value = detectedNo;
+    document.getElementById('extraId').value = '';
+    document.getElementById('extraName').value = '';
+
+    const matched = populateStudentDropdown(detectedRoom, detectedNo);
+    renderAnsEditor();
+
+    const warns = [];
+    if (roomRes.isDouble) warns.push('ฝนชั้นซ้ำ');
+    if (tensRes.isDouble || onesRes.isDouble) warns.push('ฝนเลขที่ซ้ำ');
+    const dblQs = currentDoubles.map((d, i) => d ? i + 1 : 0).filter(Boolean);
+    if (dblQs.length > 0) warns.push(`ฝนคำตอบซ้ำข้อ ${dblQs.join(',')}`);
+    document.getElementById('warnSummary').textContent = warns.length > 0 ? `⚠️ ตรวจพบ: ${warns.join(' • ')}` : '';
+
+    const autoOn = document.getElementById('autoQueueToggle').checked;
+    if (autoOn && matched && warns.length === 0 && det) {
+      playBeep(920, 100);
+      saveToLocalQueue(true);
+      autoTimer = setTimeout(() => resetCamera(), 1100);
+    } else if (warns.length > 0 || !matched) {
+      playBeep(320, 180);
+    } else {
+      playBeep(700, 70);
+    }
+  }
+
+  function resetCamera() {
+    clearTimeout(autoTimer);
+    document.getElementById('previewCanvas').style.display = 'none';
+    document.getElementById('guideOverlay').style.display = 'block';
+    document.getElementById('captureBtns').style.display = 'flex';
+    document.getElementById('btnRetake').style.display = 'none';
+    document.getElementById('resultBox').style.display = 'none';
+    const video = document.getElementById('video');
+    if (!video.videoWidth && activeStream === null) {
+      document.getElementById('camErrorBox').style.display = 'flex';
+    }
+  }
+
+  // ==================== SCORE & MANUAL EDIT ====================
+  function calcScore(answers) {
+    let s = 0;
+    for (let i = 0; i < 10; i++) {
+      if (answers[i] && answers[i] === answerKey[i]) s++;
+    }
+    return s;
+  }
+
+  function renderAnsEditor() {
+    document.getElementById('scoreDisplay').textContent = `${calcScore(currentAnswers)} / 10`;
+    const box = document.getElementById('ansEditor');
+    box.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const isCorrect = currentAnswers[i] === answerKey[i];
+      const cls = currentDoubles[i] ? 'dbl' : (isCorrect ? 'correct' : 'wrong');
+      const row = document.createElement('div');
+      row.className = `ans-row ${cls}`;
+      const btns = CHOICES.map(ch =>
+        `<button class="c-btn ${currentAnswers[i] === ch ? 'selected' : ''}" onclick="setManualAns(${i}, '${ch}')">${ch}</button>`
+      ).join('');
+      row.innerHTML = `<span><strong>${i + 1}.</strong>${currentDoubles[i] ? '⚠️' : ''}</span><div class="choice-btns">${btns}</div>`;
+      box.appendChild(row);
+    }
+  }
+
+  function setManualAns(qIdx, ch) {
+    currentAnswers[qIdx] = (currentAnswers[qIdx] === ch) ? '' : ch;
+    currentDoubles[qIdx] = false;
+    renderAnsEditor();
+  }
+
+  // ==================== OFFLINE QUEUE & BATCH SYNC ====================
+  function saveToLocalQueue(silentAuto = false) {
+    const room = document.getElementById('stuRoom').value;
+    const val = document.getElementById('stuSelect').value;
+
+    let no = '', stuId = '', name = '', isExtra = false;
+    if (val === '__EXTRA__') {
+      no = document.getElementById('extraNo').value.trim() || document.getElementById('stuNo').value.trim();
+      stuId = document.getElementById('extraId').value.trim();
+      name = document.getElementById('extraName').value.trim();
+      isExtra = true;
+      if (!room) return showToast('⚠️ กรุณาเลือกห้องเรียนก่อนบันทึก');
+      if (!name) return showToast('⚠️ กรุณากรอกชื่อ-นามสกุลนักเรียนที่ตกหล่น');
+    } else if (val) {
+      const stu = JSON.parse(val);
+      no = String(stu.no); stuId = stu.stuId; name = stu.name;
+    } else {
+      return showToast('⚠️ กรุณาเลือกชั้นและชื่อนักเรียนก่อนบันทึก');
+    }
+
+    const record = {
+      id: Date.now(), room, no, stuId, name, isExtra,
+      score: calcScore(currentAnswers),
+      answers: [...currentAnswers]
+    };
+
+    const dupIdx = queue.findIndex(q => q.room === room && Number(q.no) === Number(no));
+    let toastMsg = '';
+    if (dupIdx >= 0) {
+      queue[dupIdx] = record;
+      toastMsg = `🔄 อัปเดต ${room} เลขที่ ${no} (${record.score}/10)`;
+    } else {
+      queue.push(record);
+      toastMsg = `✅ บันทึก ${room} เลขที่ ${no} (${record.score}/10)`;
+    }
+
+    safeSetStorage('omr_v23103_queue', JSON.stringify(queue));
+    renderQueue();
+    showToast(toastMsg);
+
+    if (!silentAuto) resetCamera();
+  }
+
+  function renderQueue() {
+    document.getElementById('qBadge').textContent = queue.length;
+    const list = document.getElementById('queueList');
+    const summary = document.getElementById('queueSummary');
+
+    if (queue.length === 0) {
+      summary.style.display = 'none';
+      list.innerHTML = '<p style="text-align:center; color:#94a3b8; font-size:0.85rem;">ยังไม่มีรายการรอส่ง</p>';
+      document.getElementById('btnSync').disabled = true;
+      return;
+    }
+
+    document.getElementById('btnSync').disabled = false;
+    const counts = {};
+    queue.forEach(item => { counts[item.room] = (counts[item.room] || 0) + 1; });
+    summary.style.display = 'block';
+    summary.innerHTML = `รวม <strong>${queue.length}</strong> คน — ` +
+      Object.entries(counts).map(([rm, c]) => `${rm}: ${c} คน`).join(' | ');
+
+    list.innerHTML = queue.map((item, idx) => `
+      <div class="q-item">
+        <div>
+          <strong>${item.room} เลขที่ ${item.no}</strong> ${item.name}
+          ${item.isExtra ? '<span class="tag-extra">ชื่อตกหล่น</span>' : ''}
+          <div style="font-size:0.73rem; color:#64748b;">รหัส: ${item.stuId || '-'} | ตอบ: ${item.answers.map(a => a || '-').join(' ')}</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <strong style="color:var(--primary); font-size:1.08rem;">${item.score}/10</strong>
+          <button onclick="removeQueueItem(${idx})" style="border:none; background:none; color:var(--danger); cursor:pointer;">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function removeQueueItem(idx) {
+    queue.splice(idx, 1);
+    safeSetStorage('omr_v23103_queue', JSON.stringify(queue));
+    renderQueue();
+  }
+
+  function clearQueue() {
+    if (confirm('ยืนยันลบรายการรอส่งทั้งหมดในเครื่อง?')) {
+      queue = [];
+      safeSetStorage('omr_v23103_queue', JSON.stringify(queue));
+      renderQueue();
+    }
+  }
+
+  function syncAllToSheets() {
+    if (queue.length === 0) return;
+    const btn = document.getElementById('btnSync');
+    btn.disabled = true;
+    btn.textContent = '⏳ กำลังส่งข้อมูลเข้า Google Sheets...';
+
+    const onSuccess = res => {
+      btn.disabled = false;
+      btn.textContent = '☁️ ส่งคะแนนทั้งหมดเข้า Google Sheets';
+      if (res && res.success) {
+        alert('✅ ' + res.message);
+        queue = [];
+        safeSetStorage('omr_v23103_queue', JSON.stringify(queue));
+        renderQueue();
+        fetchRosterFromSheets(false);
+      } else {
+        alert('❌ ' + ((res && res.message) || 'บันทึกไม่สำเร็จ'));
+      }
+    };
+    const onFail = err => {
+      btn.disabled = false;
+      btn.textContent = '☁️ ส่งคะแนนทั้งหมดเข้า Google Sheets';
+      alert('❌ ส่งไม่สำเร็จ (ข้อมูลยังอยู่ในมือถือ): ' + (err.message || err));
+    };
+
+    if (IS_GAS) {
+      google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFail).saveBatchScores(queue);
+    } else if (GAS_API_URL) {
+      fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ records: queue })
+      })
+        .then(r => r.json())
+        .then(onSuccess)
+        .catch(onFail);
+    } else {
+      onFail({ message: 'กรุณาระบุ GAS_API_URL ในไฟล์ Index.html ก่อนส่งข้อมูล' });
+    }
+  }
+
+  // ==================== SINGLE A4 PRINTABLE OMR SVG ====================
+  function renderPrintSheet() {
+    let svg = `<svg viewBox="0 0 ${SVG_W} ${SVG_H}" width="100%" style="max-width:158mm; display:block; background:#fff; font-family:'Sarabun',sans-serif;">`;
+    svg += `<rect x="6" y="6" width="14" height="14" fill="#000"/>`;
+    svg += `<rect x="${SVG_W - 20}" y="6" width="14" height="14" fill="#000"/>`;
+    svg += `<rect x="6" y="${SVG_H - 20}" width="14" height="14" fill="#000"/>`;
+    svg += `<rect x="${SVG_W - 20}" y="${SVG_H - 20}" width="14" height="14" fill="#000"/>`;
+
+    svg += `<rect x="36" y="6" width="228" height="42" rx="9" fill="#fff" stroke="#000" stroke-width="2"/>`;
+    svg += `<path d="M45 7 H86 V27 H37 V15 A8 8 0 0 1 45 7 Z" fill="#d9d9d9"/>`;
+    svg += `<path d="M37 27 H66 V47 H45 A8 8 0 0 1 37 39 Z" fill="#d9d9d9"/>`;
+    svg += `<rect x="154" y="27" width="38" height="20" fill="#d9d9d9"/>`;
+    svg += `<line x1="36" y1="27" x2="264" y2="27" stroke="#000" stroke-width="1"/>`;
+    svg += `<line x1="86" y1="6" x2="86" y2="27" stroke="#000" stroke-width="1"/>`;
+    svg += `<line x1="66" y1="27" x2="66" y2="48" stroke="#000" stroke-width="1"/>`;
+    svg += `<line x1="154" y1="27" x2="154" y2="48" stroke="#000" stroke-width="1"/>`;
+    svg += `<line x1="192" y1="27" x2="192" y2="48" stroke="#000" stroke-width="1"/>`;
+    svg += `<text x="61" y="21" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000">ชื่อ-สกุล</text>`;
+    svg += `<text x="51" y="41" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000">ชั้น</text>`;
+    svg += `<text x="74" y="41" font-size="11" fill="#475569">ม.3/</text>`;
+    svg += `<text x="173" y="41" text-anchor="middle" font-size="11" font-weight="bold" fill="#000">เลขที่</text>`;
+
+    svg += `<rect x="28" y="56" width="112" height="192" rx="4" fill="none" stroke="#333" stroke-width="1"/>`;
+    svg += `<rect x="28" y="56" width="112" height="18" fill="#d9d9d9"/>`;
+    svg += `<text x="84" y="69" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000">ชั้น (ม.3/___)</text>`;
+    svg += `<text x="84" y="84" text-anchor="middle" font-size="8.5" fill="#555">ระบายเลขห้อง 1 ช่อง</text>`;
+    for (let i = 0; i < 12; i++) {
+      const p = getRoomPos(i);
+      const cx = p.x * SVG_W, cy = p.y * SVG_H;
+      svg += `<text x="${cx - 12}" y="${cy + 4}" text-anchor="end" font-size="12" font-weight="bold" fill="#000">${i + 1}</text>`;
+      svg += `<circle cx="${cx}" cy="${cy}" r="${p.r}" fill="#fff" stroke="#444" stroke-width="1.3"/>`;
+    }
+
+    svg += `<rect x="150" y="56" width="120" height="192" rx="4" fill="none" stroke="#333" stroke-width="1"/>`;
+    svg += `<rect x="150" y="56" width="120" height="18" fill="#d9d9d9"/>`;
+    svg += `<text x="210" y="69" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#000">เลขที่ (เช่น 05, 23)</text>`;
+    svg += `<text x="183" y="84" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#333">หลักสิบ</text>`;
+    svg += `<text x="237" y="84" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#333">หลักหน่วย</text>`;
+    svg += `<line x1="210" y1="76" x2="210" y2="246" stroke="#cbd5e1" stroke-width="0.9"/>`;
+    for (let d = 0; d < 6; d++) {
+      const p = getTensPos(d);
+      const cx = p.x * SVG_W, cy = p.y * SVG_H;
+      svg += `<text x="${cx - 10}" y="${cy + 3.5}" text-anchor="end" font-size="10.5" font-weight="bold" fill="#000">${d}</text>`;
+      svg += `<circle cx="${cx}" cy="${cy}" r="${p.r}" fill="#fff" stroke="#444" stroke-width="1.2"/>`;
+    }
+    svg += `<text x="180" y="203" text-anchor="middle" font-size="8" fill="#64748b">เลขที่ 1–9</text>`;
+    svg += `<text x="180" y="214" text-anchor="middle" font-size="8" fill="#64748b">ฝน 0 นำหน้า</text>`;
+    svg += `<text x="180" y="225" text-anchor="middle" font-size="8" fill="#64748b">(เช่น 05)</text>`;
+    for (let d = 0; d < 10; d++) {
+      const p = getOnesPos(d);
+      const cx = p.x * SVG_W, cy = p.y * SVG_H;
+      svg += `<text x="${cx - 10}" y="${cy + 3.5}" text-anchor="end" font-size="10.5" font-weight="bold" fill="#000">${d}</text>`;
+      svg += `<circle cx="${cx}" cy="${cy}" r="${p.r}" fill="#fff" stroke="#444" stroke-width="1.2"/>`;
+    }
+
+    svg += `<rect x="28" y="256" width="242" height="116" rx="4" fill="none" stroke="#333" stroke-width="1"/>`;
+    svg += `<rect x="28" y="256" width="242" height="18" fill="#d9d9d9"/>`;
+    for (let c = 0; c < 4; c++) {
+      svg += `<text x="${getAnsPos(0, c).x * SVG_W}" y="269" text-anchor="middle" font-size="12" font-weight="bold" fill="#000">${CHOICES[c]}</text>`;
+      svg += `<text x="${getAnsPos(5, c).x * SVG_W}" y="269" text-anchor="middle" font-size="12" font-weight="bold" fill="#000">${CHOICES[c]}</text>`;
+    }
+    svg += `<line x1="152" y1="274" x2="152" y2="372" stroke="#cbd5e1" stroke-width="0.9"/>`;
+    for (let q = 0; q < 10; q++) {
+      const p0 = getAnsPos(q, 0);
+      const y = p0.y * SVG_H;
+      const numX = (q < 5 ? 49 : 181);
+      svg += `<text x="${numX}" y="${y + 4}" text-anchor="end" font-size="12" font-weight="bold" fill="#000">${q + 1}</text>`;
+      for (let c = 0; c < 4; c++) {
+        const p = getAnsPos(q, c);
+        svg += `<circle cx="${p.x * SVG_W}" cy="${p.y * SVG_H}" r="${p.r}" fill="#fff" stroke="#444" stroke-width="1.3"/>`;
+      }
+    }
+    svg += `</svg>`;
+    document.getElementById('omrSvgHost').innerHTML = svg;
+  }
+
+  // ==================== ANSWER KEY EDITOR ====================
+  function renderKeyEditor() {
+    const box = document.getElementById('keyEditor');
+    box.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const row = document.createElement('div');
+      row.className = 'ans-row';
+      const btns = CHOICES.map(ch =>
+        `<button class="c-btn ${answerKey[i] === ch ? 'selected' : ''}" onclick="setKeyAns(${i}, '${ch}')">${ch}</button>`
+      ).join('');
+      row.innerHTML = `<span><strong>ข้อ ${i + 1}</strong></span><div class="choice-btns">${btns}</div>`;
+      box.appendChild(row);
+    }
+  }
+  function setKeyAns(qIdx, ch) { answerKey[qIdx] = ch; renderKeyEditor(); }
+  function saveKey() {
+    safeSetStorage('omr_v23103_key', JSON.stringify(answerKey));
+    showToast('✅ บันทึกเฉลยเรียบร้อยแล้ว');
+  }
+</script>
+</body>
+</html>
